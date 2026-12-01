@@ -70,10 +70,10 @@ function actualizarCuenta() {
   const dias = Math.round((navidad - hoySinHora) / 86400000);
   const el = $("cuenta-regresiva");
 
-  if (dias > 1) el.innerHTML = `🎅 Faltan <strong>${dias}</strong> días para Navidad`;
-  else if (dias === 1) el.innerHTML = `🎅 Falta <strong>1</strong> día para Navidad`;
+  if (dias > 1) el.innerHTML = `Faltan <strong>${dias}</strong> días para Navidad`;
+  else if (dias === 1) el.innerHTML = ` Falta <strong>1</strong> día para Navidad`;
   else if (dias === 0) el.innerHTML = `🎄 ¡Hoy es Navidad! ¡Feliz Navidad!`;
-  else el.innerHTML = `🎁 La Navidad de ${ANIO} ya pasó`;
+  else el.innerHTML = `La Navidad de ${ANIO} ya pasó`;
 }
 
 // ---------- Dibujar calendario ----------
