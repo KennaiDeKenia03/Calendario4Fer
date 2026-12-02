@@ -2,15 +2,15 @@
   "1": {
     "titulo": "Darling, I keep falling in love with you. - Tyler the Creator",
     "texto": "Amor de mi vida, queria empezar este adviento ofreciendote este humilde calendario, lo llenaré de recuerdos, un poco de arte que me inspiras a hacer, planes y más hasta que llegue ese ansiado dia de poder pasar esta navidad juntos. te ama, tu futuro esposo.",
-    "imagen": "https://github.com/KennaiDeKenia03/Calendario4Fer/blob/main/img/dia1.jpeg?raw=true",
+    "imagen": "img/dia1.jpeg",
     "enlace": "",
     "enlaceTexto": ""
   },
   "2": {
-    "titulo": "Un pequeño detalle",
-    "texto": "Aquí puedes escribir un mensaje, una receta, una foto o un enlace.",
-    "imagen": "",
-    "enlace": "https://example.com",
-    "enlaceTexto": "Ver más"
+    "titulo": " It only takes a moment to fall in love again - LSD and the search for God",
+    "texto": "Amor de mi vida, cuando saliamos tenia una canción en bucle en mi cabeza amtes que te volvieras mi Cherry Waves : Starting Over. Nunca pensé que viviria la cancion en carne propia tiempo despues; 'te buscó en la vida real y no puedo alcanzarte', creo que vivi Starting Over, pero si logré alcanzarte en esta vida para empezar a nadar bajo las olas si es que te hundes, quiza era una coincidencia o una premonición, pero ademas de ser mi Cherry Waves; primero fuiste mi Starting Over de todas las formas posibles. Te amo, mi busqueda de Dios.",
+    "imagen": "img/dia2.jpeg",
+    "enlace": "https://open.spotify.com/intl-es/track/0dcu28YT8cXZH7JTIraszp",
+    "enlaceTexto": "Stating Over for you..."
   }
 }
