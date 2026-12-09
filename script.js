@@ -95,17 +95,17 @@ function dibujar() {
     num.textContent = d;
     btn.appendChild(num);
 
-    if (!libre) {
-      const c = document.createElement("span");
-      c.className = "candado";
-      c.textContent = "🔒";
-      btn.appendChild(c);
-    } else if (!contenido[d]) {
+    if (libre && !contenido[d]) {
       const s = document.createElement("span");
       s.className = "sin-contenido";
       s.textContent = "(vacío)";
       btn.appendChild(s);
     }
+
+    // Todo día que aún no se ha abierto viene envuelto como regalo
+    // y los ya abiertos muestran la envoltura abierta
+    if (libre && abiertos.includes(d)) btn.appendChild(crearEnvolturaAbierta());
+    else btn.appendChild(crearRegalo(d, libre));
 
     btn.setAttribute("aria-label", libre ? `Día ${d}` : `Día ${d}, bloqueado`);
     btn.addEventListener("click", () => clicDia(d, btn, libre));
@@ -119,26 +119,200 @@ function dibujar() {
 }
 
 // ---------- Interacción ----------
+const REDUCIR_MOVIMIENTO = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const COLORES_PAPEL = ["var(--dorado)", "var(--crema)", "var(--rojo)", "var(--verde-claro)", "#fff"];
+let animando = false;   // true mientras se rompe un regalo
+let origenModal = null; // tarjeta desde la que se abrió el modal
+
+// Regalo: dos mitades de papel (con cinta y lazo), etiqueta con el número y candado
+function crearRegalo(d, libre) {
+  const regalo = document.createElement("span");
+  regalo.className = "regalo";
+  regalo.setAttribute("aria-hidden", "true");
+
+  for (const lado of ["papel-a", "papel-b"]) {
+    const mitad = document.createElement("span");
+    mitad.className = "papel " + lado;
+    mitad.innerHTML = '<i class="cinta-v"></i><i class="cinta-h"></i><i class="lazo"><b></b></i>';
+    regalo.appendChild(mitad);
+  }
+
+  const tag = document.createElement("span");
+  tag.className = "etiqueta";
+  tag.textContent = d;
+  regalo.appendChild(tag);
+
+  if (!libre) {
+    // Un cascanueces con lanza custodia cada regalo bloqueado
+    const g = document.createElement("span");
+    g.className = "guardian";
+    g.style.setProperty("--i", d % 5); // para que no se balanceen todos a la vez
+    g.innerHTML = SVG_CASCANUECES;
+    regalo.appendChild(g);
+  }
+  return regalo;
+}
+
+const SVG_CASCANUECES = `
+<svg viewBox="0 0 48 94" xmlns="http://www.w3.org/2000/svg" focusable="false">
+  <!-- lanza -->
+  <line x1="42" y1="16" x2="42" y2="90" stroke="#7a4a1e" stroke-width="2.2" stroke-linecap="round"/>
+  <polygon points="42,4 45,17 39,17" fill="#f2c14e" stroke="#c9962a" stroke-width=".6"/>
+  <!-- botas y piernas -->
+  <rect x="11" y="72" width="8" height="12" fill="#fff8e7"/><rect x="21" y="72" width="8" height="12" fill="#fff8e7"/>
+  <rect x="10" y="83" width="10" height="6" rx="1.5" fill="#1b1b1b"/><rect x="20" y="83" width="10" height="6" rx="1.5" fill="#1b1b1b"/>
+  <!-- base -->
+  <rect x="5" y="89" width="38" height="4" rx="1.5" fill="#6b3f1d"/>
+  <!-- brazos -->
+  <rect x="2" y="47" width="7" height="21" rx="3.2" fill="#b3202a"/>
+  <rect x="31" y="47" width="7" height="21" rx="3.2" fill="#b3202a"/>
+  <circle cx="5.5" cy="69" r="3.2" fill="#fff8e7"/><circle cx="38" cy="69" r="3.2" fill="#fff8e7"/>
+  <!-- casaca -->
+  <rect x="8" y="44" width="24" height="29" rx="3" fill="#b3202a"/>
+  <rect x="8" y="64" width="24" height="4" fill="#1b1b1b"/><rect x="17" y="63.5" width="6" height="5" rx="1" fill="#f2c14e"/>
+  <circle cx="20" cy="51" r="1.5" fill="#f2c14e"/><circle cx="20" cy="57" r="1.5" fill="#f2c14e"/>
+  <rect x="5" y="44" width="10" height="4" rx="1.5" fill="#f2c14e"/><rect x="25" y="44" width="10" height="4" rx="1.5" fill="#f2c14e"/>
+  <!-- cara y mandíbula -->
+  <rect x="11" y="23" width="18" height="15" rx="4" fill="#f3d2b0"/>
+  <rect x="12" y="37" width="16" height="8" rx="2.5" fill="#e8bf98"/>
+  <line x1="12.5" y1="41" x2="27.5" y2="41" stroke="#7a3b2e" stroke-width="1"/>
+  <circle cx="16" cy="29" r="1.6" fill="#1b1b1b"/><circle cx="24" cy="29" r="1.6" fill="#1b1b1b"/>
+  <circle cx="14.2" cy="33.5" r="2" fill="#e88a8a" opacity=".7"/><circle cx="25.8" cy="33.5" r="2" fill="#e88a8a" opacity=".7"/>
+  <path d="M13 35.5 Q20 31.5 27 35.5 Q20 38.5 13 35.5Z" fill="#fff"/>
+  <!-- chacó -->
+  <rect x="10" y="3" width="20" height="21" rx="2" fill="#1b1b1b"/>
+  <rect x="10" y="19" width="20" height="3.5" fill="#f2c14e"/>
+  <polygon points="20,7 21.6,11 25.5,11 22.3,13.4 23.5,17.2 20,14.9 16.5,17.2 17.7,13.4 14.5,11 18.4,11" fill="#f2c14e"/>
+  <circle cx="20" cy="2.6" r="2.6" fill="#b3202a"/>
+</svg>`;
+
+// Envoltura abierta: cuatro esquinas de papel desplegadas y un trozo de cinta suelta
+function crearEnvolturaAbierta() {
+  const a = document.createElement("span");
+  a.className = "abierta";
+  a.setAttribute("aria-hidden", "true");
+  a.innerHTML = '<i class="solapa s1"></i><i class="solapa s2"></i><i class="solapa s3"></i><i class="solapa s4"></i><i class="cinta-suelta"></i>';
+  return a;
+}
+
+// Trocitos de papel que salen disparados al romper
+function confeti(btn) {
+  for (let i = 0; i < 16; i++) {
+    const t = document.createElement("span");
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 70 + Math.random() * 90;
+    t.className = "trozo";
+    t.style.background = COLORES_PAPEL[i % COLORES_PAPEL.length];
+    t.style.setProperty("--dx", Math.cos(ang) * dist + "px");
+    t.style.setProperty("--dy", Math.sin(ang) * dist + 40 + "px");
+    t.style.setProperty("--rot", (Math.random() * 720 - 360) + "deg");
+    btn.appendChild(t);
+  }
+}
+
 function clicDia(d, btn, libre) {
+  if (animando) return;
   if (!libre && !ES_ADMIN) {
     btn.classList.remove("sacudir");
     void btn.offsetWidth; // reinicia animación
     btn.classList.add("sacudir");
     return;
   }
-  abrirModal(d, libre);
+  const yaAbierto = leerLS(KEY_ABIERTOS, []).includes(d);
+  if (libre && !yaAbierto && !REDUCIR_MOVIMIENTO) { romperRegalo(d, btn); return; }
+  abrirModal(d, libre, btn);
 }
 
-function abrirModal(d, libre) {
+// Primera apertura: tiembla, se rompe el papel y luego se abre el contenido
+function romperRegalo(d, btn) {
+  animando = true;
+  confeti(btn);
+  // La envoltura abierta queda debajo del papel que se está rompiendo
+  btn.insertBefore(crearEnvolturaAbierta(), btn.querySelector(".regalo"));
+  btn.classList.add("rompiendo", "abierto");
+  setTimeout(() => { animando = false; abrirModal(d, true, btn); }, 800);
+}
+
+function abrirModal(d, libre, origen) {
   diaActual = d;
+  origenModal = origen || null;
   mostrarVista(d, libre);
-  $("modal").showModal();
+
+  const modal = $("modal");
+  modal.classList.remove("cerrando");
+  fijarOrigenModal();
+  modal.showModal();
+  document.documentElement.classList.add("modal-abierto"); // bloquea el scroll de la página
+  revelarFoto();
 
   if (libre) {
     const abiertos = leerLS(KEY_ABIERTOS, []);
     if (!abiertos.includes(d)) { abiertos.push(d); guardarLS(KEY_ABIERTOS, abiertos); }
-    dibujar();
+    // El calendario se redibuja al cerrar el modal (evento "close")
   }
+}
+
+// El modal crece desde el centro de la tarjeta y vuelve a ella al cerrarse
+function fijarOrigenModal() {
+  if (!origenModal || !document.contains(origenModal)) return;
+  const r = origenModal.getBoundingClientRect();
+  const modal = $("modal");
+  modal.style.setProperty("--dx", r.left + r.width / 2 - innerWidth / 2 + "px");
+  modal.style.setProperty("--dy", r.top + r.height / 2 - innerHeight / 2 + "px");
+}
+
+function cerrarModal() {
+  const modal = $("modal");
+  if (!modal.open || modal.classList.contains("cerrando")) return;
+  if (REDUCIR_MOVIMIENTO) { modal.close(); return; }
+
+  fijarOrigenModal();
+  modal.classList.add("cerrando");
+  let hecho = false;
+  const fin = () => {
+    if (hecho) return;
+    hecho = true;
+    modal.classList.remove("cerrando");
+    modal.close();
+  };
+  modal.addEventListener("animationend", (e) => { if (e.target === modal) fin(); }, { once: false });
+  setTimeout(fin, 450); // respaldo
+}
+
+// Descarga la foto del día al hacer clic en la polaroid
+async function descargarFoto() {
+  const img = $("modal-imagen");
+  const src = img.currentSrc || img.src;
+  if (!src) return;
+  const ext = (src.split("?")[0].match(/\.(jpe?g|png|webp|gif|avif)$/i) || [, "jpg"])[1].toLowerCase();
+  const nombre = `calendario-adviento-dia-${diaActual}.${ext}`;
+
+  const bajar = (href) => {
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
+  try {
+    // Con blob la descarga funciona incluso con imágenes de otro dominio (si lo permiten)
+    const r = await fetch(src);
+    if (!r.ok) throw new Error();
+    const url = URL.createObjectURL(await r.blob());
+    bajar(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch {
+    bajar(src); // respaldo: descarga directa (o abre la imagen si el sitio lo impide)
+  }
+}
+
+function revelarFoto() {
+  const f = $("modal-foto");
+  f.classList.remove("revelando");
+  void f.offsetWidth; // reinicia animación
+  if (!f.hidden) f.classList.add("revelando");
 }
 
 function mostrarVista(d, libre) {
@@ -146,12 +320,20 @@ function mostrarVista(d, libre) {
   $("modal-vista").hidden = false;
 
   const c = contenido[d];
-  $("modal-dia").textContent = `Día ${d} de diciembre` + (libre ? "" : " (bloqueado — solo lo ves tú como admin)");
   $("modal-titulo").textContent = c?.titulo || (libre ? "¡Sorpresa!" : "Sin título");
   $("modal-texto").textContent = c?.texto || "Todavía no hay contenido para este día.";
 
+  const foto = $("modal-foto");
   const img = $("modal-imagen");
-  if (c?.imagen) { img.src = c.imagen; img.hidden = false; } else { img.hidden = true; img.removeAttribute("src"); }
+  if (c?.imagen) {
+    img.onerror = () => { foto.hidden = true; }; // si la imagen no carga, no se muestra el marco vacío
+    img.src = c.imagen;
+    $("modal-pie").textContent = `Día ${d} · Diciembre ${ANIO}`;
+    foto.hidden = false;
+  } else {
+    foto.hidden = true;
+    img.removeAttribute("src");
+  }
 
   const a = $("modal-enlace");
   if (c?.enlace && /^https?:\/\//i.test(c.enlace)) {
@@ -255,4 +437,27 @@ function nieve() {
   $("btn-exportar").addEventListener("click", exportar);
   $("input-importar").addEventListener("change", importar);
   $("btn-borrar-borrador").addEventListener("click", descartarBorrador);
+
+  // Cierre animado del modal: botón ✕, tecla Esc y clic en el fondo
+  const modal = $("modal");
+  modal.querySelector(".cerrar").addEventListener("click", (e) => { e.preventDefault(); cerrarModal(); });
+  modal.addEventListener("cancel", (e) => { e.preventDefault(); cerrarModal(); });
+  modal.addEventListener("click", (e) => {
+    if (e.target !== modal || !$("modal-form").hidden) return; // no cerrar mientras se edita
+    const r = modal.getBoundingClientRect();
+    const dentro = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!dentro) cerrarModal();
+  });
+  const foto = $("modal-foto");
+  foto.tabIndex = 0;
+  foto.setAttribute("role", "button");
+  foto.setAttribute("aria-label", "Descargar foto");
+  foto.title = "Haz clic para descargar la foto";
+  foto.addEventListener("click", descargarFoto);
+  foto.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); descargarFoto(); } });
+
+  modal.addEventListener("close", () => {
+    document.documentElement.classList.remove("modal-abierto"); // vuelve el scroll
+    dibujar(); // refresca el calendario (días ya abiertos)
+  });
 })();
