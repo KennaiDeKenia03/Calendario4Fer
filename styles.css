@@ -327,6 +327,14 @@ body.admin .dia.bloqueado { cursor: pointer; }
 }
 .modal #modal-enlace:hover { background: var(--verde-claro); transform: translateY(-2px); }
 .modal #modal-enlace[hidden] { display: none; }
+.modal .btn-carta {
+  display: block; margin: 16px auto 0; padding: 8px 22px; border-radius: 999px;
+  background: transparent; color: var(--rojo-oscuro); border: 2px solid var(--rojo);
+  font-family: "Cormorant Garamond", Georgia, serif; font-size: 1.05rem; font-weight: 600;
+  transition: background .2s, color .2s;
+}
+.modal .btn-carta:hover { background: var(--rojo); color: var(--crema); }
+.modal .btn-carta:disabled { opacity: .6; cursor: progress; }
 .modal img { max-width: 100%; border-radius: 10px; margin: 8px 0; }
 
 /* ---------- Foto polaroid ---------- */
@@ -346,7 +354,7 @@ body.admin .dia.bloqueado { cursor: pointer; }
 .polaroid { cursor: pointer; }
 .polaroid:focus-visible { outline: 3px solid var(--verde-claro); outline-offset: 4px; }
 .polaroid::after { /* indicador de descarga */
-  content: "⬇ Descargar"; position: absolute; top: 20px; right: 20px; z-index: 2;
+  content: "⬇ Descargar foto"; position: absolute; top: 20px; right: 20px; z-index: 2;
   padding: 5px 12px; border-radius: 999px; background: rgba(61, 8, 12, .82); color: var(--crema);
   font: 600 .8rem "Cormorant Garamond", Georgia, serif; letter-spacing: .03em;
   opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .2s; pointer-events: none;

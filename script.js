@@ -308,6 +308,168 @@ async function descargarFoto() {
   }
 }
 
+// ---------- Descargar la carta completa como imagen (PNG) ----------
+// Se dibuja en un canvas (sin librerías): título, polaroid con la foto y el mensaje completo.
+const FUENTE_TITULO = '"Great Vibes", "Snell Roundhand", "Brush Script MT", cursive';
+const FUENTE_TEXTO = '"Cormorant Garamond", Georgia, "Times New Roman", serif';
+
+function cargarImagen(src) {
+  return new Promise((ok, fallo) => {
+    const im = new Image();
+    im.crossOrigin = "anonymous"; // necesario para poder exportar el canvas
+    im.onload = () => ok(im);
+    im.onerror = fallo;
+    im.src = src;
+  });
+}
+
+// Parte un texto en líneas que quepan en "ancho" (mide con el ctx ya configurado)
+function partirLineas(ctx, texto, ancho) {
+  const lineas = [];
+  for (const parrafo of texto.split(/\n+/)) {
+    let actual = "";
+    for (const palabra of parrafo.split(/\s+/).filter(Boolean)) {
+      const prueba = actual ? actual + " " + palabra : palabra;
+      if (actual && ctx.measureText(prueba).width > ancho) { lineas.push({ t: actual, fin: false }); actual = palabra; }
+      else actual = prueba;
+    }
+    if (actual) lineas.push({ t: actual, fin: true }); // última línea del párrafo: no se justifica
+  }
+  return lineas;
+}
+
+function trazoRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h);
+}
+
+async function dibujarCarta(conFoto) {
+  const c = contenido[diaActual] || {};
+  const titulo = (c.titulo || "").trim() || "¡Sorpresa!";
+  const texto = (c.texto || "").trim() || "Todavía no hay contenido para este día.";
+  const pie = `Día ${diaActual} · Diciembre ${ANIO}`;
+
+  // Fuentes y foto listos antes de medir
+  try {
+    await Promise.all([
+      document.fonts.load(`64px ${FUENTE_TITULO}`),
+      document.fonts.load(`500 30px ${FUENTE_TEXTO}`),
+      document.fonts.load(`600 30px ${FUENTE_TEXTO}`),
+    ]);
+  } catch {}
+  let foto = null;
+  if (conFoto && c.imagen) { try { foto = await cargarImagen($("modal-imagen").currentSrc || c.imagen); } catch {} }
+
+  const W = 1080, M = 96;              // ancho total y margen interior
+  const IW = W - M * 2;                // ancho útil
+  const medir = document.createElement("canvas").getContext("2d");
+
+  medir.font = `64px ${FUENTE_TITULO}`;
+  const lTitulo = partirLineas(medir, titulo, IW);
+  const altoTitulo = lTitulo.length * 78;
+
+  medir.font = `500 34px ${FUENTE_TEXTO}`;
+  const lTexto = partirLineas(medir, texto, IW);
+  const altoLinea = 52;
+
+  const PW = Math.round(IW * 0.86);    // ancho de la polaroid
+  const FS = PW - 48;                  // lado de la foto (cuadrada)
+  const altoPolaroid = foto ? 24 + FS + 18 + 64 : 0;
+
+  const H = Math.ceil(M + 30 + altoTitulo + 60 + (foto ? altoPolaroid + 90 : 20) + lTexto.length * altoLinea + M + 20);
+
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d");
+  const rojo = "#b3202a", rojoOsc = "#7d1219", verde = "#1f7a45";
+
+  // Papel + doble marco (rojo y verde), como la carta del modal
+  ctx.fillStyle = "#fffdf9"; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W / 2, 0, 0, W / 2, 0, W * .8);
+  g.addColorStop(0, "#ffffff"); g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H * .5);
+  ctx.lineWidth = 5; ctx.strokeStyle = rojo; trazoRect(ctx, 26, 26, W - 52, H - 52, 4); ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = verde; trazoRect(ctx, 40, 40, W - 80, H - 80, 2); ctx.stroke();
+
+  let y = M + 30;
+
+  // Título
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = rojoOsc; ctx.font = `64px ${FUENTE_TITULO}`;
+  for (const l of lTitulo) { y += 58; ctx.fillText(l.t, W / 2, y); y += 20; }
+  ctx.fillStyle = verde; ctx.font = `600 24px ${FUENTE_TEXTO}`;
+  y += 34; ctx.fillText("❄   ✦   ❄", W / 2, y); y += 26;
+
+  // Polaroid con la foto
+  if (foto) {
+    y += 40;
+    const cx = W / 2, cy = y + altoPolaroid / 2;
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate(-2.5 * Math.PI / 180);
+    ctx.shadowColor = "rgba(0,0,0,.32)"; ctx.shadowBlur = 30; ctx.shadowOffsetY = 12;
+    ctx.fillStyle = "#fffdf8"; ctx.fillRect(-PW / 2, -altoPolaroid / 2, PW, altoPolaroid);
+    ctx.shadowColor = "transparent";
+    // foto recortada a cuadrado (cover)
+    const lado = Math.min(foto.naturalWidth, foto.naturalHeight);
+    const sx = (foto.naturalWidth - lado) / 2, sy = (foto.naturalHeight - lado) / 2;
+    ctx.drawImage(foto, sx, sy, lado, lado, -PW / 2 + 24, -altoPolaroid / 2 + 24, FS, FS);
+    // leyenda
+    ctx.fillStyle = rojoOsc; ctx.font = `44px ${FUENTE_TITULO}`; ctx.textAlign = "center";
+    ctx.fillText(pie, 0, -altoPolaroid / 2 + 24 + FS + 18 + 44);
+    // cinta adhesiva
+    ctx.rotate(3 * Math.PI / 180);
+    ctx.fillStyle = "rgba(255,248,231,.85)"; ctx.fillRect(-60, -altoPolaroid / 2 - 18, 120, 34);
+    ctx.fillStyle = "rgba(179,32,42,.45)";
+    for (let i = -60; i < 60; i += 24) ctx.fillRect(i + 12, -altoPolaroid / 2 - 18, 12, 34);
+    ctx.restore();
+    y += altoPolaroid + 50;
+  }
+
+  // Mensaje completo, justificado
+  ctx.textAlign = "left"; ctx.font = `500 34px ${FUENTE_TEXTO}`;
+  y += 20;
+  lTexto.forEach((l, i) => {
+    y += altoLinea;
+    const palabras = l.t.split(" ");
+    let x = M;
+    const sinEsp = palabras.reduce((a, p) => a + ctx.measureText(p).width, 0);
+    const esp = !l.fin && palabras.length > 1 ? (IW - sinEsp) / (palabras.length - 1) : ctx.measureText(" ").width;
+    ctx.fillStyle = "#3b2a2a";
+    palabras.forEach((p, k) => {
+      if (i === 0 && k === 0) { // inicial roja y más grande
+        ctx.fillStyle = rojo; ctx.font = `600 46px ${FUENTE_TEXTO}`;
+        const ini = p[0]; ctx.fillText(ini, x, y); x += ctx.measureText(ini).width;
+        ctx.fillStyle = "#3b2a2a"; ctx.font = `500 34px ${FUENTE_TEXTO}`;
+        ctx.fillText(p.slice(1), x, y); x += ctx.measureText(p.slice(1)).width + esp;
+      } else { ctx.fillText(p, x, y); x += ctx.measureText(p).width + esp; }
+    });
+  });
+
+  return cv;
+}
+
+async function descargarCarta() {
+  const btn = $("btn-carta");
+  const etiqueta = btn.textContent;
+  btn.disabled = true; btn.textContent = "Preparando…";
+  try {
+    let cv = await dibujarCarta(true), blob = null;
+    try { blob = await new Promise((ok) => cv.toBlob(ok, "image/png")); }
+    catch { blob = null; } // canvas "contaminado": la foto viene de un sitio sin permiso CORS
+    if (!blob) { cv = await dibujarCarta(false); blob = await new Promise((ok) => cv.toBlob(ok, "image/png")); }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `carta-adviento-dia-${diaActual}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch {
+    alert("No se pudo generar la imagen. Inténtalo de nuevo.");
+  } finally {
+    btn.disabled = false; btn.textContent = etiqueta;
+  }
+}
+
 function revelarFoto() {
   const f = $("modal-foto");
   f.classList.remove("revelando");
@@ -432,6 +594,7 @@ function nieve() {
   nieve();
 
   $("btn-editar").addEventListener("click", abrirFormulario);
+  $("btn-carta").addEventListener("click", descargarCarta);
   $("btn-cancelar").addEventListener("click", () => mostrarVista(diaActual, estaDesbloqueado(diaActual)));
   $("modal-form").addEventListener("submit", guardarFormulario);
   $("btn-exportar").addEventListener("click", exportar);
@@ -452,7 +615,7 @@ function nieve() {
   foto.tabIndex = 0;
   foto.setAttribute("role", "button");
   foto.setAttribute("aria-label", "Descargar foto");
-  foto.title = "Haz clic para descargar la foto";
+  foto.title = "Haz clic para descargar solo la foto";
   foto.addEventListener("click", descargarFoto);
   foto.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); descargarFoto(); } });
 
