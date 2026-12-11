@@ -243,6 +243,7 @@ function abrirModal(d, libre, origen) {
   fijarOrigenModal();
   modal.showModal();
   document.documentElement.classList.add("modal-abierto"); // bloquea el scroll de la página
+  iniciarMusica(d); // si el día tiene una canción de Spotify, empieza a sonar
   revelarFoto();
 
   if (libre) {
@@ -264,6 +265,7 @@ function fijarOrigenModal() {
 function cerrarModal() {
   const modal = $("modal");
   if (!modal.open || modal.classList.contains("cerrando")) return;
+  detenerMusica(); // la música se detiene al empezar a cerrar
   if (REDUCIR_MOVIMIENTO) { modal.close(); return; }
 
   fijarOrigenModal();
@@ -306,6 +308,61 @@ async function descargarFoto() {
   } catch {
     bajar(src); // respaldo: descarga directa (o abre la imagen si el sitio lo impide)
   }
+}
+
+// ---------- Música (Spotify) ----------
+// Convierte un enlace de Spotify en su URI ("spotify:track:ID"); null si no es de Spotify
+function uriSpotify(url) {
+  const m = /^https?:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode)\/([A-Za-z0-9]+)/i.exec(url || "");
+  return m ? `spotify:${m[1].toLowerCase()}:${m[2]}` : null;
+}
+
+let spotifyApi = null;        // API de iframes de Spotify (se carga una sola vez)
+let spotifyApiPromesa = null;
+let controladorMusica = null; // reproductor del modal abierto
+let tokenMusica = 0;          // evita que un reproductor tardío arranque con el modal ya cerrado
+
+function cargarApiSpotify() {
+  if (spotifyApi) return Promise.resolve(spotifyApi);
+  if (!spotifyApiPromesa) {
+    spotifyApiPromesa = new Promise((ok, fallo) => {
+      window.onSpotifyIframeApiReady = (api) => { spotifyApi = api; ok(api); };
+      const s = document.createElement("script");
+      s.src = "https://open.spotify.com/embed/iframe-api/v1";
+      s.async = true;
+      s.onerror = () => { spotifyApiPromesa = null; fallo(); };
+      document.head.appendChild(s);
+    });
+  }
+  return spotifyApiPromesa;
+}
+
+// Crea el reproductor y lo pone a sonar. El clic que abrió el día cuenta como permiso del usuario.
+async function iniciarMusica(d) {
+  detenerMusica();
+  const uri = uriSpotify(contenido[d]?.enlace);
+  if (!uri) return;
+  const mi = ++tokenMusica;
+  try {
+    const api = await cargarApiSpotify();
+    if (mi !== tokenMusica) return; // el modal ya se cerró o cambió de día
+    const cont = $("modal-musica-player");
+    cont.innerHTML = "";
+    const destino = document.createElement("div");
+    cont.appendChild(destino);
+    api.createController(destino, { uri, width: "100%", height: 80, theme: "0" }, (ctl) => {
+      if (mi !== tokenMusica) { try { ctl.destroy(); } catch {} return; }
+      controladorMusica = ctl;
+      ctl.addListener("ready", () => { if (mi === tokenMusica) ctl.play(); });
+    });
+  } catch { /* sin conexión: el reproductor simplemente no aparece */ }
+}
+
+function detenerMusica() {
+  tokenMusica++;
+  try { controladorMusica?.pause(); controladorMusica?.destroy(); } catch {}
+  controladorMusica = null;
+  $("modal-musica-player").innerHTML = "";
 }
 
 // ---------- Descargar la carta completa como imagen (PNG) ----------
@@ -497,8 +554,13 @@ function mostrarVista(d, libre) {
     img.removeAttribute("src");
   }
 
+  // Enlace de Spotify → reproductor integrado (el botón de enlace se oculta); otro enlace → botón
   const a = $("modal-enlace");
-  if (c?.enlace && /^https?:\/\//i.test(c.enlace)) {
+  const esMusica = !!uriSpotify(c?.enlace);
+  $("modal-musica").hidden = !esMusica;
+  $("modal-musica-pie").textContent = esMusica ? (c.enlaceTexto || "") : "";
+  $("modal-musica-pie").hidden = !(esMusica && c.enlaceTexto);
+  if (!esMusica && c?.enlace && /^https?:\/\//i.test(c.enlace)) {
     a.href = c.enlace;
     a.textContent = c.enlaceTexto || "Ver más";
     a.hidden = false;
@@ -621,6 +683,7 @@ function nieve() {
 
   modal.addEventListener("close", () => {
     document.documentElement.classList.remove("modal-abierto"); // vuelve el scroll
+    detenerMusica();
     dibujar(); // refresca el calendario (días ya abiertos)
   });
 })();

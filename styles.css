@@ -327,6 +327,13 @@ body.admin .dia.bloqueado { cursor: pointer; }
 }
 .modal #modal-enlace:hover { background: var(--verde-claro); transform: translateY(-2px); }
 .modal #modal-enlace[hidden] { display: none; }
+.musica { margin: 20px 0 0; }
+.musica[hidden] { display: none; }
+.musica p {
+  margin: 0 0 8px; text-align: center; color: var(--rojo-oscuro);
+  font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-size: 1.1rem;
+}
+.musica iframe { display: block; width: 100%; border: 0; border-radius: 12px; }
 .modal .btn-carta {
   display: block; margin: 16px auto 0; padding: 8px 22px; border-radius: 999px;
   background: transparent; color: var(--rojo-oscuro); border: 2px solid var(--rojo);
